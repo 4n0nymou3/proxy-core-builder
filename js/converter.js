@@ -211,7 +211,7 @@ function extractConfigsFromText(text) {
     const configs = [];
     const protocolPatterns = SUPPORTED_PROTOCOLS.map(protocol => ({
         protocol,
-        regex: new RegExp(`(${protocol}[^\\s]+)`, 'g')
+        regex: new RegExp(`(?<![a-z0-9])(${protocol}[^\\s]+)`, 'g')
     }));
 
     for (const { regex } of protocolPatterns) {
@@ -310,135 +310,71 @@ async function processContent(content) {
 function isSingboxJSON(text) {
     try {
         const json = JSON.parse(text);
-        return json && typeof json === 'object' && json.outbounds && Array.isArray(json.outbounds);
+        return !!json && Array.isArray(json.outbounds) && json.outbounds.some(o => o && typeof o.type === 'string');
     } catch (e) {
         return false;
     }
 }
 
-function convertFromJSON(jsonText) {
-    const json = JSON.parse(jsonText);
-    const outbounds = json.outbounds || [];
-    const proxyConfigs = [];
-
-    for (const outbound of outbounds) {
-        if (outbound.type === 'vmess') {
-            const vmessConfig = convertToVmess(outbound);
-            if (vmessConfig) proxyConfigs.push(vmessConfig);
-        } else if (outbound.type === 'vless') {
-            const vlessConfig = convertToVless(outbound);
-            if (vlessConfig) proxyConfigs.push(vlessConfig);
-        } else if (outbound.type === 'trojan') {
-            const trojanConfig = convertToTrojan(outbound);
-            if (trojanConfig) proxyConfigs.push(trojanConfig);
-        } else if (outbound.type === 'hysteria2') {
-            const hysteria2Config = convertToHysteria2(outbound);
-            if (hysteria2Config) proxyConfigs.push(hysteria2Config);
-        } else if (outbound.type === 'shadowsocks') {
-            const ssConfig = convertToShadowsocks(outbound);
-            if (ssConfig) proxyConfigs.push(ssConfig);
-        }
+function isXrayJSON(text) {
+    try {
+        const json = JSON.parse(text);
+        return [].concat(json).some(c => c && Array.isArray(c.outbounds) && c.outbounds.some(o => o && typeof o.protocol === 'string'));
+    } catch (e) {
+        return false;
     }
-
-    return proxyConfigs;
 }
 
-function clashProxyToSingboxOutbound(proxy) {
-    if (!proxy.type || !proxy.server || !proxy.port) return null;
-    const tag = proxy.name || (proxy.type + '-' + Math.random().toString(36).slice(2, 6));
-    const transport = {};
-    if (proxy.network === 'ws') {
-        transport.type = 'ws';
-        transport.path = proxy['ws-opts']?.path || '/';
-        if (proxy['ws-opts']?.headers?.Host) {
-            transport.headers = { Host: proxy['ws-opts'].headers.Host };
-        }
-    }
-    const hasTls = proxy.tls || proxy['reality-opts'] || proxy.type === 'trojan';
-    const tls = hasTls ? {
-        enabled: true,
-        server_name: proxy.servername || proxy.sni || proxy.server,
-        insecure: proxy['skip-cert-verify'] || false,
-        alpn: proxy.alpn || ['http/1.1'],
-        utls: { enabled: true, fingerprint: proxy['client-fingerprint'] || 'chrome' }
-    } : { enabled: false };
-    if (proxy.type === 'vmess') {
-        return { type: 'vmess', tag, server: proxy.server, server_port: parseInt(proxy.port),
-            uuid: proxy.uuid, security: proxy.cipher || 'auto', alter_id: parseInt(proxy.alterId || 0),
-            transport: Object.keys(transport).length ? transport : undefined, tls };
-    } else if (proxy.type === 'vless') {
-        return { type: 'vless', tag, server: proxy.server, server_port: parseInt(proxy.port),
-            uuid: proxy.uuid, transport: Object.keys(transport).length ? transport : undefined, tls };
-    } else if (proxy.type === 'trojan') {
-        return { type: 'trojan', tag, server: proxy.server, server_port: parseInt(proxy.port),
-            password: proxy.password,
-            transport: Object.keys(transport).length ? transport : undefined,
-            tls: { enabled: true, server_name: proxy.sni || proxy.server, insecure: proxy['skip-cert-verify'] || false } };
-    } else if (proxy.type === 'hysteria2') {
-        return { type: 'hysteria2', tag, server: proxy.server, server_port: parseInt(proxy.port),
-            password: proxy.auth || proxy.password || '',
-            tls: { enabled: true, server_name: proxy.sni || proxy.server, insecure: proxy['skip-cert-verify'] !== false } };
-    } else if (proxy.type === 'ss') {
-        return { type: 'shadowsocks', tag, server: proxy.server, server_port: parseInt(proxy.port),
-            method: proxy.cipher, password: proxy.password };
-    }
-    return null;
+function parseClash(text) {
+    try { return JSON.parse(text); } catch (e) { return jsyaml.load(text); }
 }
 
-async function convertToSingbox() {
-    window.vmessCount = 0; window.vlessCount = 0; window.trojanCount = 0;
-    window.hysteria2Count = 0; window.ssCount = 0;
-
+async function readInput() {
     let input = document.getElementById('input').value.trim();
-    const errorDiv = document.getElementById('error');
+    if (isLink(input)) {
+        const content = await fetchContent(input);
+        if (content) input = content;
+    } else if (isDataUriBase64(input)) {
+        try { input = decodeBase64(extractBase64FromDataUri(input)); } catch (e) {}
+    }
+    return input;
+}
+
+async function collectNodes(input) {
+    const safe = (fn, value) => { try { return fn(value); } catch (e) { return null; } };
+    if (isXrayJSON(input)) throw new Error('Xray JSON configs are not supported. Use share links, Sing-box JSON or Clash config');
+    if (isSingboxJSON(input)) return JSON.parse(input).outbounds.map(o => safe(singboxToNode, o)).filter(Boolean);
+    if (isClashConfig(input)) return (parseClash(input).proxies || []).map(p => safe(clashToNode, p)).filter(Boolean);
     const enableCustomTag = document.getElementById('enableCustomTag').checked;
     const customTagName = document.getElementById('customTagInput').value.trim();
+    const links = await extractStandardConfigs(input);
+    return links.map(link => {
+        const node = safe(parseLink, link);
+        if (node) node.name = generateTag(PROTOCOL_LABELS[node.proto], enableCustomTag, customTagName);
+        return node;
+    }).filter(Boolean);
+}
 
-    if (!input) { errorDiv.textContent = 'Please enter proxy configurations'; return; }
+function showResult(text, format, label) {
+    editor.setValue(text);
+    editor.clearSelection();
+    document.getElementById('downloadButton').disabled = false;
+    document.getElementById('downloadButton').textContent = label;
+    window.lastConversionFormat = format;
+}
+
+async function runConversion(emit, build, format, label, coreName) {
+    Object.values(PROTOCOL_LABELS).forEach(p => { window[p + 'Count'] = 0; });
+    const errorDiv = document.getElementById('error');
+    if (!document.getElementById('input').value.trim()) { errorDiv.textContent = 'Please enter proxy configurations'; return; }
     startLoading();
     try {
-        if (isLink(input)) {
-            const content = await fetchContent(input);
-            if (content) input = content;
-        } else if (isDataUriBase64(input)) {
-            try { const b = extractBase64FromDataUri(input); input = atob(b); } catch (e) {}
-        }
-
-        const outbounds = [], validTags = [];
-
-        if (isClashConfig(input)) {
-            let config;
-            try { config = JSON.parse(input); } catch(e) { config = jsyaml.load(input); }
-            for (const proxy of (config.proxies || [])) {
-                try {
-                    const outbound = clashProxyToSingboxOutbound(proxy);
-                    if (outbound) { outbounds.push(outbound); validTags.push(outbound.tag); }
-                } catch(e) { continue; }
-            }
-        } else {
-            const configs = await extractStandardConfigs(input);
-            for (const config of configs) {
-                let converted;
-                try {
-                    if (config.startsWith('vmess://')) converted = convertVmess(config, enableCustomTag, customTagName);
-                    else if (config.startsWith('vless://')) converted = convertVless(config, enableCustomTag, customTagName);
-                    else if (config.startsWith('trojan://')) converted = convertTrojan(config, enableCustomTag, customTagName);
-                    else if (config.startsWith('hysteria2://') || config.startsWith('hy2://')) converted = convertHysteria2(config, enableCustomTag, customTagName);
-                    else if (config.startsWith('ss://')) converted = convertShadowsocks(config, enableCustomTag, customTagName);
-                } catch (e) { continue; }
-                if (converted) { outbounds.push(converted); validTags.push(converted.tag); }
-            }
-        }
-
-        if (outbounds.length === 0) throw new Error('No valid configurations found');
-
-        const singboxConfig = createModernSingboxConfig(outbounds, validTags);
-        editor.setValue(JSON.stringify(singboxConfig, null, 2));
-        editor.clearSelection();
-        errorDiv.textContent = '';
-        document.getElementById('downloadButton').disabled = false;
-        document.getElementById('downloadButton').textContent = 'Download JSON';
-        window.lastConversionFormat = 'singbox';
+        const nodes = uniqueNames(await collectNodes(await readInput()));
+        const outbounds = nodes.map(emit).filter(Boolean);
+        if (outbounds.length === 0) throw new Error(nodes.length ? `None of these configs is supported by ${coreName}` : 'No valid configurations found');
+        showResult(build(outbounds), format, label);
+        const skipped = nodes.length - outbounds.length;
+        errorDiv.textContent = skipped ? `${skipped} config(s) skipped: not supported by ${coreName}` : '';
     } catch (error) {
         errorDiv.textContent = error.message;
         editor.setValue('');
@@ -446,6 +382,10 @@ async function convertToSingbox() {
     } finally {
         stopLoading();
     }
+}
+
+function convertToSingbox() {
+    return runConversion(nodeToSingbox, outbounds => JSON.stringify(createModernSingboxConfig(outbounds, outbounds.map(o => o.tag)), null, 2), 'singbox', 'Download JSON', 'Sing-box');
 }
 
 function createModernSingboxConfig(outbounds, validTags) {
@@ -468,7 +408,7 @@ function createModernSingboxConfig(outbounds, validTags) {
             "strategy": "ipv4_only"
         },
         "inbounds": [
-            { "type": "tun", "tag": "tun-in", "address": ["172.18.0.1/30", "fdfe:dcba:9876::1/126"], "mtu": 9000, "auto_route": true, "strict_route": true, "stack": "mixed" },
+            { "type": "tun", "tag": "tun-in", "address": ["172.18.0.1/30", "fdfe:dcba:9876::1/126"], "mtu": 9000, "auto_route": true, "strict_route": true },
             { "type": "mixed", "tag": "mixed-in", "listen": "0.0.0.0", "listen_port": 2080 }
         ],
         "outbounds": [
@@ -523,61 +463,7 @@ function isClashConfig(text) {
     }
 }
 
-function convertFromClashConfig(text) {
-    let config;
-    try { config = JSON.parse(text); } catch (e) { config = jsyaml.load(text); }
-    const proxies = config.proxies || [];
-    const urls = [];
-    for (const proxy of proxies) {
-        let url = null;
-        try {
-            if (proxy.type === 'vmess') url = clashVmessToUrl(proxy);
-            else if (proxy.type === 'vless') url = clashVlessToUrl(proxy);
-            else if (proxy.type === 'trojan') url = clashTrojanToUrl(proxy);
-            else if (proxy.type === 'hysteria2') url = clashHysteria2ToUrl(proxy);
-            else if (proxy.type === 'ss') url = clashSsToUrl(proxy);
-        } catch (e) { continue; }
-        if (url) urls.push(url);
-    }
-    return urls;
-}
-
-function singboxOutboundToClashProxy(outbound) {
-    const { type, tag, server, server_port, transport, tls } = outbound;
-    if (!type || !server || !server_port) return null;
-    const base = { name: tag || type, server, port: server_port };
-    const wsOpts = transport?.type === 'ws' ? {
-        'ws-opts': {
-            path: transport.path || '/',
-            ...(transport.headers?.Host ? { headers: { Host: transport.headers.Host } } : {})
-        }
-    } : {};
-    const tlsFields = tls?.enabled ? {
-        tls: true, servername: tls.server_name || server,
-        'skip-cert-verify': false,
-        'client-fingerprint': tls.utls?.fingerprint || 'chrome'
-    } : {};
-    if (type === 'vmess') {
-        return { ...base, type: 'vmess', uuid: outbound.uuid, alterId: outbound.alter_id || 0,
-            cipher: outbound.security || 'auto', network: transport?.type || 'tcp', ...wsOpts, ...tlsFields };
-    } else if (type === 'vless') {
-        return { ...base, type: 'vless', uuid: outbound.uuid,
-            network: transport?.type || 'tcp', ...wsOpts, ...tlsFields };
-    } else if (type === 'trojan') {
-        return { ...base, type: 'trojan', password: outbound.password,
-            sni: tls?.server_name || server, 'skip-cert-verify': false,
-            ...(transport?.type === 'ws' ? { network: 'ws', ...wsOpts } : {}) };
-    } else if (type === 'hysteria2') {
-        return { ...base, type: 'hysteria2', auth: outbound.password || '',
-            sni: tls?.server_name || server, 'skip-cert-verify': tls?.insecure || false };
-    } else if (type === 'shadowsocks') {
-        return { ...base, type: 'ss', cipher: outbound.method, password: outbound.password };
-    }
-    return null;
-}
-
-function createModernClashConfig(outbounds, validTags) {
-    const clashProxies = outbounds.map(o => singboxOutboundToClashProxy(o)).filter(Boolean);
+function createModernClashConfig(clashProxies) {
     const proxyNames = clashProxies.map(p => p.name);
     return {
         'mixed-port': 7890,
@@ -640,99 +526,21 @@ function createModernClashConfig(outbounds, validTags) {
     };
 }
 
-async function convertToClash() {
-    window.vmessCount = 0; window.vlessCount = 0; window.trojanCount = 0;
-    window.hysteria2Count = 0; window.ssCount = 0;
-
-    let input = document.getElementById('input').value.trim();
-    const errorDiv = document.getElementById('error');
-    const enableCustomTag = document.getElementById('enableCustomTag').checked;
-    const customTagName = document.getElementById('customTagInput').value.trim();
-
-    if (!input) { errorDiv.textContent = 'Please enter proxy configurations'; return; }
-    startLoading();
-    try {
-        if (isLink(input)) {
-            const content = await fetchContent(input);
-            if (content) input = content;
-        } else if (isDataUriBase64(input)) {
-            try { const b = extractBase64FromDataUri(input); input = atob(b); } catch (e) {}
-        }
-
-        const outbounds = [], validTags = [];
-
-        if (isSingboxJSON(input)) {
-            const PROXY_TYPES = ['vmess', 'vless', 'trojan', 'hysteria2', 'shadowsocks'];
-            const json = JSON.parse(input);
-            for (const outbound of (json.outbounds || [])) {
-                if (PROXY_TYPES.includes(outbound.type)) {
-                    outbounds.push(outbound);
-                    validTags.push(outbound.tag);
-                }
-            }
-        } else {
-            const configs = await extractStandardConfigs(input);
-            for (const config of configs) {
-                let converted;
-                try {
-                    if (config.startsWith('vmess://')) converted = convertVmess(config, enableCustomTag, customTagName);
-                    else if (config.startsWith('vless://')) converted = convertVless(config, enableCustomTag, customTagName);
-                    else if (config.startsWith('trojan://')) converted = convertTrojan(config, enableCustomTag, customTagName);
-                    else if (config.startsWith('hysteria2://') || config.startsWith('hy2://')) converted = convertHysteria2(config, enableCustomTag, customTagName);
-                    else if (config.startsWith('ss://')) converted = convertShadowsocks(config, enableCustomTag, customTagName);
-                } catch (e) { continue; }
-                if (converted) { outbounds.push(converted); validTags.push(converted.tag); }
-            }
-        }
-
-        if (outbounds.length === 0) throw new Error('No valid configurations found');
-
-        const clashConfig = createModernClashConfig(outbounds, validTags);
-        editor.setValue(JSON.stringify(clashConfig, null, 2));
-        editor.clearSelection();
-        errorDiv.textContent = '';
-        document.getElementById('downloadButton').disabled = false;
-        document.getElementById('downloadButton').textContent = 'Download YAML';
-        window.lastConversionFormat = 'clash';
-    } catch (error) {
-        errorDiv.textContent = error.message;
-        editor.setValue('');
-        document.getElementById('downloadButton').disabled = true;
-    } finally {
-        stopLoading();
-    }
+function convertToClash() {
+    return runConversion(nodeToClash, proxies => JSON.stringify(createModernClashConfig(proxies), null, 2), 'clash', 'Download YAML', 'Clash/Mihomo');
 }
 
 async function extractProxyURLs() {
-    let input = document.getElementById('input').value.trim();
     const errorDiv = document.getElementById('error');
-
-    if (!input) { errorDiv.textContent = 'Please enter a Sing-box JSON or Clash configuration'; return; }
+    if (!document.getElementById('input').value.trim()) { errorDiv.textContent = 'Please enter a Sing-box JSON or Clash configuration'; return; }
     startLoading();
     try {
-        if (isLink(input)) {
-            const content = await fetchContent(input);
-            if (content) input = content;
-        } else if (isDataUriBase64(input)) {
-            try { const b = extractBase64FromDataUri(input); input = atob(b); } catch (e) {}
-        }
-
-        let proxyConfigs = [];
-        if (isSingboxJSON(input)) {
-            proxyConfigs = convertFromJSON(input);
-        } else if (isClashConfig(input)) {
-            proxyConfigs = convertFromClashConfig(input);
-        } else {
-            throw new Error('Input is not a valid Sing-box JSON or Clash configuration');
-        }
-        if (proxyConfigs.length === 0) throw new Error('No proxy configurations found in the input');
-
-        editor.setValue(proxyConfigs.join('\n'));
-        editor.clearSelection();
+        const input = await readInput();
+        if (!isSingboxJSON(input) && !isClashConfig(input)) throw new Error('Input is not a valid Sing-box JSON or Clash configuration');
+        const links = (await collectNodes(input)).map(nodeToLink);
+        if (links.length === 0) throw new Error('No proxy configurations found in the input');
+        showResult(links.join('\n'), 'urls', 'Download TXT');
         errorDiv.textContent = '';
-        document.getElementById('downloadButton').disabled = false;
-        document.getElementById('downloadButton').textContent = 'Download TXT';
-        window.lastConversionFormat = 'urls';
     } catch (error) {
         errorDiv.textContent = error.message;
         editor.setValue('');
