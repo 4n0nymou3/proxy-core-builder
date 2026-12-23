@@ -1,7 +1,7 @@
 # Proxy Core Builder — Drill 
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.3.0-blue.svg?cacheSeconds=2592000" />
+  <img src="https://img.shields.io/badge/version-3.4.0-blue.svg?cacheSeconds=2592000" />
 </p>
 
 ## 🚀 Project Overview
@@ -55,6 +55,10 @@ https://4n0nymou3.github.io/proxy-core-builder/
 
 - Smart button states: buttons automatically enable/disable based on detected input type
 - Subscription link support with automatic fetch and decode via multiple CORS proxies
+- Transports: TCP, WebSocket, HTTPUpgrade, gRPC, HTTP/2, plus XHTTP and VLESS Encryption (Clash/Mihomo only)
+- REALITY, Vision, ECH, Hysteria2 obfuscation and port hopping
+- Configs that the target core cannot run are skipped and counted
+- Tested with Sing-box 1.14.11 and 1.15.0-beta.5, and Mihomo 1.19.35
 - Custom tag prefix for generated outbound/proxy names
 - Paste from clipboard, URL, or file
 - Copy to clipboard and download output
