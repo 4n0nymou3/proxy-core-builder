@@ -431,14 +431,14 @@ function createModernSingboxConfig(outbounds, validTags) {
                 { "rule_set": ["geoip-ir"], "outbound": "direct" }
             ],
             "rule_set": [
-                { "type": "remote", "tag": "geosite-malware", "format": "binary", "url": "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geosite-malware.srs", "http_client": {"detour": "direct"}  },
-                { "type": "remote", "tag": "geoip-malware", "format": "binary", "url": "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geoip-malware.srs", "http_client": {"detour": "direct"}  },
-                { "type": "remote", "tag": "geosite-phishing", "format": "binary", "url": "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geosite-phishing.srs", "http_client": {"detour": "direct"}  },
-                { "type": "remote", "tag": "geoip-phishing", "format": "binary", "url": "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geoip-phishing.srs", "http_client": {"detour": "direct"}  },
-                { "type": "remote", "tag": "geosite-cryptominers", "format": "binary", "url": "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geosite-cryptominers.srs", "http_client": {"detour": "direct"}  },
-                { "type": "remote", "tag": "geosite-category-ads-all", "format": "binary", "url": "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geosite-category-ads-all.srs", "http_client": {"detour": "direct"}  },
-                { "type": "remote", "tag": "geosite-ir", "format": "binary", "url": "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geosite-ir.srs", "http_client": {"detour": "direct"}  },
-                { "type": "remote", "tag": "geoip-ir", "format": "binary", "url": "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/geoip-ir.srs", "http_client": {"detour": "direct"}  }
+                { "type": "remote", "tag": "geosite-malware", "format": "binary", "url": "https://raw.githubusercontent.com/FDeghy/Iran-sing-box-rules/rule-set/geosite-malware.srs", "http_client": {"detour": "direct"}  },
+                { "type": "remote", "tag": "geoip-malware", "format": "binary", "url": "https://raw.githubusercontent.com/FDeghy/Iran-sing-box-rules/rule-set/geoip-malware.srs", "http_client": {"detour": "direct"}  },
+                { "type": "remote", "tag": "geosite-phishing", "format": "binary", "url": "https://raw.githubusercontent.com/FDeghy/Iran-sing-box-rules/rule-set/geosite-phishing.srs", "http_client": {"detour": "direct"}  },
+                { "type": "remote", "tag": "geoip-phishing", "format": "binary", "url": "https://raw.githubusercontent.com/FDeghy/Iran-sing-box-rules/rule-set/geoip-phishing.srs", "http_client": {"detour": "direct"}  },
+                { "type": "remote", "tag": "geosite-cryptominers", "format": "binary", "url": "https://raw.githubusercontent.com/FDeghy/Iran-sing-box-rules/rule-set/geosite-cryptominers.srs", "http_client": {"detour": "direct"}  },
+                { "type": "remote", "tag": "geosite-category-ads-all", "format": "binary", "url": "https://raw.githubusercontent.com/FDeghy/Iran-sing-box-rules/rule-set/geosite-category-ads-all.srs", "http_client": {"detour": "direct"}  },
+                { "type": "remote", "tag": "geosite-ir", "format": "binary", "url": "https://raw.githubusercontent.com/FDeghy/Iran-sing-box-rules/rule-set/geosite-ir.srs", "http_client": {"detour": "direct"}  },
+                { "type": "remote", "tag": "geoip-ir", "format": "binary", "url": "https://raw.githubusercontent.com/FDeghy/Iran-sing-box-rules/rule-set/geoip-ir.srs", "http_client": {"detour": "direct"}  }
             ],
             "auto_detect_interface": true,
             "default_domain_resolver": { "server": "dns-direct", "strategy": "prefer_ipv4", "rewrite_ttl": 60 },
@@ -504,12 +504,12 @@ function createModernClashConfig(clashProxies) {
             { name: '🚀 Best Ping', type: 'url-test', proxies: proxyNames, url: 'https://www.gstatic.com/generate_204', interval: 180, tolerance: 50 }
         ],
         'rule-providers': {
-            'geosite-malware': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-malware.txt', interval: 86400, url: 'https://raw.githubusercontent.com/Chocolate4U/Iran-clash-rules/release/malware.txt' },
-            'geosite-phishing': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-phishing.txt', interval: 86400, url: 'https://raw.githubusercontent.com/Chocolate4U/Iran-clash-rules/release/phishing.txt' },
-            'geosite-cryptominers': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-cryptominers.txt', interval: 86400, url: 'https://raw.githubusercontent.com/Chocolate4U/Iran-clash-rules/release/cryptominers.txt' },
-            'geosite-ads': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-ads.txt', interval: 86400, url: 'https://raw.githubusercontent.com/Chocolate4U/Iran-clash-rules/release/category-ads-all.txt' },
-            'geosite-ir': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-ir.txt', interval: 86400, url: 'https://raw.githubusercontent.com/Chocolate4U/Iran-clash-rules/release/ir.txt' },
-            'geoip-ir': { type: 'http', format: 'text', behavior: 'ipcidr', path: './ruleset/geoip-ir.txt', interval: 86400, url: 'https://raw.githubusercontent.com/Chocolate4U/Iran-clash-rules/release/ircidr.txt' }
+            'geosite-malware': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-malware.txt', interval: 86400, url: 'https://raw.githubusercontent.com/FDeghy/Iran-clash-rules/release/malware.txt' },
+            'geosite-phishing': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-phishing.txt', interval: 86400, url: 'https://raw.githubusercontent.com/FDeghy/Iran-clash-rules/release/phishing.txt' },
+            'geosite-cryptominers': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-cryptominers.txt', interval: 86400, url: 'https://raw.githubusercontent.com/FDeghy/Iran-clash-rules/release/cryptominers.txt' },
+            'geosite-ads': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-ads.txt', interval: 86400, url: 'https://raw.githubusercontent.com/FDeghy/Iran-clash-rules/release/category-ads-all.txt' },
+            'geosite-ir': { type: 'http', format: 'text', behavior: 'domain', path: './ruleset/geosite-ir.txt', interval: 86400, url: 'https://raw.githubusercontent.com/FDeghy/Iran-clash-rules/release/ir.txt' },
+            'geoip-ir': { type: 'http', format: 'text', behavior: 'ipcidr', path: './ruleset/geoip-ir.txt', interval: 86400, url: 'https://raw.githubusercontent.com/FDeghy/Iran-clash-rules/release/ircidr.txt' }
         },
         rules: [
             'GEOIP,lan,DIRECT,no-resolve',
